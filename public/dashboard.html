@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Live Attendance — RFID</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=Syne:wght@700;800&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:      #0f1117;
+      --surface: #181c27;
+      --surface2:#1e2336;
+      --border:  rgba(255,255,255,0.07);
+      --accent:  #4fffb0;
+      --accent2: #3b82f6;
+      --text:    #e8eaf0;
+      --muted:   #6b7280;
+      --inside:  #4fffb0;
+      --outside: #f87171;
+    }
+
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg); color: var(--text);
+      min-height: 100vh; overflow-x: hidden;
+    }
+
+    body::before {
+      content: ''; position: fixed; inset: 0;
+      background-image:
+        linear-gradient(rgba(79,255,176,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(79,255,176,0.03) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none; z-index: 0;
+    }
+
+    .wrapper {
+      position: relative; z-index: 1;
+      max-width: 1100px; margin: 0 auto; padding: 36px 24px 60px;
+    }
+
+    /* ── Header ── */
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 32px; animation: fadeDown 0.5s ease both;
+    }
+
+    .logo { display: flex; align-items: center; gap: 12px; }
+
+    .logo-icon {
+      width: 40px; height: 40px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center; font-size: 18px;
+    }
+
+    .logo h1 {
+      font-family: 'Syne', sans-serif;
+      font-size: 1.4rem; font-weight: 800; letter-spacing: -0.5px;
+    }
+
+    .header-right { display: flex; align-items: center; gap: 12px; }
+
+    .live-badge {
+      display: flex; align-items: center; gap: 7px;
+      background: rgba(79,255,176,0.08); border: 1px solid rgba(79,255,176,0.2);
+      border-radius: 20px; padding: 6px 14px;
+      font-size: 0.78rem; font-weight: 500;
+      color: var(--accent); letter-spacing: 0.5px;
+    }
+
+    .live-dot {
+      width: 7px; height: 7px; background: var(--accent); border-radius: 50%;
+      animation: pulse 1.5s ease-in-out infinite;
+    }
+
+    .logout-btn {
+      background: transparent; border: 1px solid var(--border);
+      border-radius: 9px; padding: 7px 14px; color: var(--muted);
+      font-family: 'DM Sans', sans-serif; font-size: 0.82rem;
+      cursor: pointer; transition: all 0.2s;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .logout-btn:hover { color: var(--outside); border-color: rgba(248,113,113,0.3); }
+
+    /* ── Stat cards ── */
+    .stats {
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      gap: 14px; margin-bottom: 24px;
+      animation: fadeUp 0.5s 0.1s ease both;
+    }
+
+    .stat-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 20px 22px;
+      position: relative; overflow: hidden; transition: border-color 0.2s;
+    }
+    .stat-card:hover { border-color: rgba(255,255,255,0.14); }
+
+    .stat-card::after {
+      content: ''; position: absolute;
+      top: 0; left: 0; right: 0; height: 2px;
+      border-radius: 14px 14px 0 0;
+    }
+
+    .stat-card.s-inside::after  { background: var(--inside); }
+    .stat-card.s-outside::after { background: var(--outside); }
+    .stat-card.s-total::after   { background: var(--accent2); }
+
+    .stat-label {
+      font-size: 0.72rem; color: var(--muted);
+      text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px;
+    }
+
+    .stat-value {
+      font-family: 'Syne', sans-serif;
+      font-size: 2rem; font-weight: 700; line-height: 1;
+    }
+
+    .stat-card.s-inside  .stat-value { color: var(--inside); }
+    .stat-card.s-outside .stat-value { color: var(--outside); }
+    .stat-card.s-total   .stat-value { color: var(--accent2); }
+
+    /* ── Main panel ── */
+    .panel {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 18px; overflow: hidden;
+      animation: fadeUp 0.5s 0.2s ease both;
+    }
+
+    .panel-top {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 18px 20px; border-bottom: 1px solid var(--border);
+      gap: 14px; flex-wrap: wrap;
+    }
+
+    .search-wrap { position: relative; flex: 1; min-width: 200px; }
+
+    .search-wrap svg {
+      position: absolute; left: 13px; top: 50%;
+      transform: translateY(-50%); color: var(--muted); pointer-events: none;
+    }
+
+    .search-wrap input {
+      width: 100%; background: var(--surface2);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 14px 10px 38px; color: var(--text);
+      font-family: 'DM Sans', sans-serif; font-size: 0.9rem; outline: none;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .search-wrap input::placeholder { color: var(--muted); }
+    .search-wrap input:focus {
+      border-color: rgba(79,255,176,0.3);
+      box-shadow: 0 0 0 3px rgba(79,255,176,0.07);
+    }
+
+    .filter-tabs { display: flex; gap: 6px; }
+
+    .tab {
+      background: transparent; border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 14px; color: var(--muted);
+      font-family: 'DM Sans', sans-serif; font-size: 0.82rem; font-weight: 500;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .tab:hover { color: var(--text); border-color: rgba(255,255,255,0.15); }
+    .tab.active {
+      background: rgba(79,255,176,0.1);
+      border-color: rgba(79,255,176,0.3); color: var(--accent);
+    }
+
+    /* ── Table ── */
+    .table-wrap { overflow-x: auto; }
+
+    table { width: 100%; border-collapse: collapse; }
+
+    thead th {
+      padding: 12px 20px; font-size: 0.72rem;
+      text-transform: uppercase; letter-spacing: 1px;
+      color: var(--muted); font-weight: 500; text-align: left;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255,255,255,0.02);
+    }
+
+    tbody tr { border-bottom: 1px solid var(--border); transition: background 0.15s; }
+    tbody tr:last-child { border-bottom: none; }
+    tbody tr:hover { background: rgba(255,255,255,0.03); }
+    tbody td { padding: 14px 20px; font-size: 0.88rem; vertical-align: middle; }
+
+    .avatar {
+      width: 32px; height: 32px; border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent2), var(--accent));
+      display: flex; align-items: center; justify-content: center;
+      font-size: 0.72rem; font-weight: 700; color: #0f1117; flex-shrink: 0;
+    }
+
+    .name-cell { display: flex; align-items: center; gap: 10px; }
+
+    .rfid-tag {
+      font-family: monospace; font-size: 0.82rem;
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: 6px; padding: 3px 8px; color: var(--muted);
+    }
+
+    .time { font-size: 0.85rem; }
+    .time.none { color: var(--muted); }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      border-radius: 20px; padding: 4px 10px;
+      font-size: 0.75rem; font-weight: 500;
+    }
+    .badge-dot { width: 6px; height: 6px; border-radius: 50%; }
+    .badge.inside  { background: rgba(79,255,176,0.1);  color: var(--inside);  }
+    .badge.inside  .badge-dot { background: var(--inside);  }
+    .badge.outside { background: rgba(248,113,113,0.1); color: var(--outside); }
+    .badge.outside .badge-dot { background: var(--outside); }
+
+    /* ── Empty / error states ── */
+    .empty { text-align: center; padding: 60px 20px; color: var(--muted); }
+    .empty svg { margin-bottom: 14px; opacity: 0.4; }
+    .empty p { font-size: 0.9rem; }
+
+    /* ── Footer ── */
+    .panel-footer {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 20px; border-top: 1px solid var(--border);
+      background: rgba(255,255,255,0.01); flex-wrap: wrap; gap: 10px;
+    }
+
+    .row-count { font-size: 0.8rem; color: var(--muted); }
+
+    .export-btn {
+      display: flex; align-items: center; gap: 8px;
+      background: var(--accent); color: #0f1117;
+      border: none; border-radius: 10px; padding: 10px 20px;
+      font-family: 'DM Sans', sans-serif; font-size: 0.88rem; font-weight: 600;
+      cursor: pointer; transition: opacity 0.2s, transform 0.15s;
+    }
+    .export-btn:hover { opacity: 0.9; transform: translateY(-1px); }
+    .export-btn:active { transform: translateY(0); }
+
+    .last-updated {
+      font-size: 0.75rem; color: var(--muted);
+      text-align: right; margin-top: 12px;
+    }
+
+    @keyframes fadeDown {
+      from { opacity:0; transform:translateY(-16px); }
+      to   { opacity:1; transform:translateY(0); }
+    }
+    @keyframes fadeUp {
+      from { opacity:0; transform:translateY(16px); }
+      to   { opacity:1; transform:translateY(0); }
+    }
+    @keyframes pulse {
+      0%,100% { opacity:1; transform:scale(1); }
+      50%      { opacity:.5; transform:scale(.8); }
+    }
+
+    @media (max-width: 600px) {
+      .stats { grid-template-columns: 1fr 1fr; }
+      .stats .stat-card:last-child { grid-column: span 2; }
+      .panel-top { flex-direction: column; }
+      .filter-tabs { width: 100%; }
+      .tab { flex: 1; text-align: center; }
+      .header-right .logout-btn span { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="wrapper">
+
+  <header>
+    <div class="logo">
+      <div class="logo-icon">📡</div>
+      <h1>ATTENDX</h1>
+    </div>
+    <div class="header-right">
+      <div class="live-badge">
+        <div class="live-dot"></div>
+        LIVE
+      </div>
+      <button class="logout-btn" onclick="logout()">
+        <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+          <polyline points="16 17 21 12 16 7"/>
+          <line x1="21" y1="12" x2="9" y2="12"/>
+        </svg>
+        <span>Logout</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Stat Cards -->
+  <div class="stats">
+    <div class="stat-card s-inside">
+      <div class="stat-label">Inside</div>
+      <div class="stat-value" id="count-inside">—</div>
+    </div>
+    <div class="stat-card s-outside">
+      <div class="stat-label">Outside</div>
+      <div class="stat-value" id="count-outside">—</div>
+    </div>
+    <div class="stat-card s-total">
+      <div class="stat-label">Total</div>
+      <div class="stat-value" id="count-total">—</div>
+    </div>
+  </div>
+
+  <!-- Main Panel -->
+  <div class="panel">
+    <div class="panel-top">
+      <div class="search-wrap">
+        <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+        </svg>
+        <input id="search" type="text" placeholder="Search name or RFID…" oninput="applyFilters()"/>
+      </div>
+      <div class="filter-tabs">
+        <button class="tab active" onclick="setFilter('all',this)">All</button>
+        <button class="tab"        onclick="setFilter('Inside',this)">Inside</button>
+        <button class="tab"        onclick="setFilter('Outside',this)">Outside</button>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>RFID</th>
+            <th>Entry</th>
+            <th>Exit</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody id="data"></tbody>
+      </table>
+      <div class="empty" id="empty-state" style="display:none">
+        <svg width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+          <path d="M9.172 16.172a4 4 0 0 1 5.656 0M9 10h.01M15 10h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"/>
+        </svg>
+        <p>No records found</p>
+      </div>
+    </div>
+
+    <div class="panel-footer">
+      <span class="row-count" id="row-count">Loading…</span>
+      <button class="export-btn" onclick="exportCSV()">
+        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <polyline points="7 10 12 15 17 10"/>
+          <line x1="12" y1="15" x2="12" y2="3"/>
+        </svg>
+        Export Report
+      </button>
+    </div>
+  </div>
+
+  <div class="last-updated" id="last-updated"></div>
+
+</div>
+
+<script>
+  const API = '/api';
+
+  // ── Auth: grab token from localStorage OR from OAuth redirect (?token=...)
+  const urlToken = new URLSearchParams(location.search).get('token');
+  if (urlToken) {
+    localStorage.token = urlToken;
+    history.replaceState({}, '', 'dashboard.html'); // clean URL
+  }
+
+  if (!localStorage.token) {
+    location.href = 'index.html';
+  }
+
+  const AUTH = { headers: { Authorization: `Bearer ${localStorage.token}` } };
+
+  let allData       = [];
+  let currentFilter = 'all';
+
+  function initials(name) {
+    return (name || '?').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  }
+
+  function fmt(ts) {
+    if (!ts) return null;
+    const d = new Date(ts);
+    return isNaN(d) ? ts : d.toLocaleString();
+  }
+
+  function render(data) {
+    const tbody = document.getElementById('data');
+    const empty = document.getElementById('empty-state');
+    const count = document.getElementById('row-count');
+
+    tbody.innerHTML = data.map(r => {
+      const cls   = r.status === 'Inside' ? 'inside' : 'outside';
+      const entry = fmt(r.entry);
+      const exit  = fmt(r.exit);
+      return `
+        <tr>
+          <td><div class="name-cell">
+            <div class="avatar">${initials(r.name)}</div>${r.name}
+          </div></td>
+          <td><span class="rfid-tag">${r.rfid}</span></td>
+          <td><span class="time ${entry ? '' : 'none'}">${entry || '—'}</span></td>
+          <td><span class="time ${exit  ? '' : 'none'}">${exit  || '—'}</span></td>
+          <td><span class="badge ${cls}">
+            <span class="badge-dot"></span>${r.status}
+          </span></td>
+        </tr>`;
+    }).join('');
+
+    empty.style.display = data.length ? 'none' : 'block';
+    count.textContent   = `${data.length} record${data.length !== 1 ? 's' : ''}`;
+  }
+
+  function applyFilters() {
+    const q = document.getElementById('search').value.toLowerCase();
+    const filtered = allData.filter(r => {
+      const matchFilter = currentFilter === 'all' || r.status === currentFilter;
+      const matchSearch = !q || r.name.toLowerCase().includes(q) || r.rfid.toLowerCase().includes(q);
+      return matchFilter && matchSearch;
+    });
+    render(filtered);
+  }
+
+  function setFilter(f, btn) {
+    currentFilter = f;
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    btn.classList.add('active');
+    applyFilters();
+  }
+
+  function updateStats() {
+    document.getElementById('count-inside').textContent  = allData.filter(r => r.status === 'Inside').length;
+    document.getElementById('count-outside').textContent = allData.filter(r => r.status === 'Outside').length;
+    document.getElementById('count-total').textContent   = allData.length;
+  }
+
+  // ── Main load — same endpoint + 2 second interval ─────────────────────
+  function load() {
+    fetch(API + '/attendance/all', AUTH)
+      .then(r => {
+        if (r.status === 401) { logout(); return; }
+        return r.json();
+      })
+      .then(data => {
+        if (!data) return;
+        allData = data;
+        updateStats();
+        applyFilters();
+        document.getElementById('last-updated').textContent =
+          'Last updated: ' + new Date().toLocaleTimeString();
+      })
+      .catch(() => {
+        document.getElementById('row-count').textContent = 'Connection error — retrying…';
+      });
+  }
+
+  load();
+  setInterval(load, 2000);
+
+  function exportCSV() {
+    window.open(API + '/attendance/export?token=' + localStorage.token);
+  }
+
+  function logout() {
+    localStorage.removeItem('token');
+    location.href = 'index.html';
+  }
+</script>
+</body>
+</html>
